@@ -1,0 +1,72 @@
+16p Max Lobby — File Manifest
+Generated: 2026-06-05
+=======================================================
+
+REQUIRED DEPENDENCIES (download separately)
+-------------------------------------------------------
+Source: https://www.nexusmods.com/escapethebackrooms/mods/7
+  Interpose_P.pak
+  → Destination: EscapeTheBackrooms\Binaries\Win64\
+
+Source: https://www.nexusmods.com/escapethebackrooms/mods/138
+  UE4SS.dll
+  UE4SS-settings.ini
+  ue4ss\  (folder — copy entire folder)
+  → Destination: EscapeTheBackrooms\Binaries\Win64\
+
+
+16P MOD FILES (included in this package)
+-------------------------------------------------------
+16pMod_Interpose.pak
+  SHA-256: c8f87b46a5be71bd0951f518a093d2778b10c40967af6c62801e042af11e79dc
+  Size:    16,507 bytes
+  → Destination: EscapeTheBackrooms\Binaries\Win64\
+
+16pMod_UE4SS.pak
+  SHA-256: 6857569c6ae73a162af2057e6ebbeae499928a05b954801369fdadfbfad5b055
+  Size:    12,574 bytes
+  → Destination: EscapeTheBackrooms\Binaries\Win64\
+
+
+DOCUMENTATION FILES
+-------------------------------------------------------
+README.md
+INSTALLATION_GUIDE.md
+TROUBLESHOOTING.md
+DEPENDENCIES.md
+CHANGELOG.md
+INSTALL.html
+FILE_MANIFEST.txt
+
+
+FINAL INSTALLED STATE — EscapeTheBackrooms\Binaries\Win64\
+-------------------------------------------------------
+EscapeTheBackrooms.exe          (game — already present)
+Interpose_P.pak                 (from Interpose dependency)
+16pMod_Interpose.pak            (this mod)
+16pMod_UE4SS.pak                (this mod)
+UE4SS.dll                       (from UE4SS dependency)
+UE4SS-settings.ini              (from UE4SS dependency)
+ue4ss\                          (from UE4SS dependency)
+  Mods\
+  UE4SS.log                     (created at runtime)
+
+
+RUNTIME-CREATED FILES (not included — created when game runs)
+-------------------------------------------------------
+EscapeTheBackrooms\Binaries\Win64\ue4ss\UE4SS.log
+EscapeTheBackrooms\Saved\Logs\EscapeTheBackrooms.log
+
+
+INTEGRITY VERIFICATION
+-------------------------------------------------------
+To verify your download is intact, check the SHA-256 hashes
+of the two PAK files against the values listed above.
+
+Windows PowerShell:
+  Get-FileHash 16pMod_Interpose.pak
+  Get-FileHash 16pMod_UE4SS.pak
+
+Windows Command Prompt:
+  certutil -hashfile 16pMod_Interpose.pak SHA256
+  certutil -hashfile 16pMod_UE4SS.pak SHA256
