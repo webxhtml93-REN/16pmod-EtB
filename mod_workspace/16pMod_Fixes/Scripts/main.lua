@@ -11,6 +11,8 @@
     UE4SS/Mods/16pMod_Fixes/enabled.txt
 --]]
 
+local UEHelpers = require("UEHelpers")
+
 -- ============================================================
 -- SECTION 1 — CONFIG LOADER
 -- ============================================================
@@ -165,6 +167,16 @@ local function Exec(cmd, context)
     ExecuteConsoleCommand(cmd)
 end
 
+-- Wraps RegisterHook so a missing UFunction is a warning, not a fatal crash.
+local function SafeHook(path, cb)
+    local ok, err = pcall(RegisterHook, path, cb)
+    if not ok then
+        Log("WARN", "HOOK", string.format("Hook skipped (UFunction not found): %s — %s", path, tostring(err)))
+    else
+        Log("INFO", "HOOK", "Registered hook: " .. path)
+    end
+end
+
 -- Return current player count from the GameMode, or -1 on failure.
 local function GetPlayerCount()
     local ok, gm = pcall(UEHelpers.GetGameModeBase)
@@ -193,12 +205,9 @@ end
 
 -- Return true if this client is the listen-server host (has authority).
 local function IsHost()
-    local ok, world = pcall(UEHelpers.GetWorld)
-    if not ok or not world or not world:IsValid() then return false end
-    local ok2, netMode = pcall(function() return world:GetNetMode() end)
-    if not ok2 then return false end
-    -- ENetMode: NM_Standalone=0, NM_DedicatedServer=1, NM_ListenServer=2, NM_Client=3
-    return netMode == 0 or netMode == 1 or netMode == 2
+    -- GameMode only exists on the server/listen-host, never on pure clients.
+    local ok, gm = pcall(UEHelpers.GetGameModeBase)
+    return ok and gm ~= nil and gm:IsValid()
 end
 
 
@@ -336,7 +345,7 @@ end
 -- ============================================================
 
 -- PostLogin: fires on host when a player joins.
-RegisterHook("/Script/Engine.GameMode:PostLogin", function(context, newPlayer)
+SafeHook("/Script/Engine.GameMode:PostLogin", function(context, newPlayer)
     local ok, pc = pcall(function() return newPlayer:get() end)
     local playerName = "unknown"
     if ok and pc and pc:IsValid() then
@@ -359,7 +368,7 @@ RegisterHook("/Script/Engine.GameMode:PostLogin", function(context, newPlayer)
 end)
 
 -- Logout: fires on host when a player disconnects.
-RegisterHook("/Script/Engine.GameMode:Logout", function(context, exiting)
+SafeHook("/Script/Engine.GameMode:Logout", function(context, exiting)
     local ok, pc = pcall(function() return exiting:get() end)
     local playerName = "unknown"
     if ok and pc and pc:IsValid() then
@@ -371,7 +380,7 @@ RegisterHook("/Script/Engine.GameMode:Logout", function(context, exiting)
 end)
 
 -- HandleStartingNewPlayer: fires when a player pawn is about to be spawned.
-RegisterHook("/Script/Engine.GameMode:HandleStartingNewPlayer", function(context, newPlayer)
+SafeHook("/Script/Engine.GameMode:HandleStartingNewPlayer", function(context, newPlayer)
     if not CFG.SpawnMonitor.EnableSpawnMonitor then return end
     local ok, pc = pcall(function() return newPlayer:get() end)
     local playerID = "unknown"
@@ -383,7 +392,7 @@ end)
 
 -- SpawnDefaultPawnAtTransform or RestartPlayer: fires after spawn attempt.
 -- We hook RestartPlayer which calls HandleStartingNewPlayer internally.
-RegisterHook("/Script/Engine.GameMode:RestartPlayer", function(context, newPlayer)
+SafeHook("/Script/Engine.GameMode:RestartPlayer", function(context, newPlayer)
     if not CFG.SpawnMonitor.EnableSpawnMonitor then return end
     local ok, pc = pcall(function() return newPlayer:get() end)
     local playerID = "unknown"
@@ -408,7 +417,7 @@ end)
 -- Hook ServerTravel. The function is on GameMode (via the GameMode exec interface).
 -- In UE4 the actual travel call goes through World::ServerTravel; we intercept
 -- the BP-callable wrapper on GameMode.
-RegisterHook("/Script/Engine.GameMode:ProcessServerTravel", function(context, url, bAbsolute)
+SafeHook("/Script/Engine.GameMode:ProcessServerTravel", function(context, url, bAbsolute)
     local urlStr = "unknown"
     pcall(function()
         local u = url:get()
@@ -431,7 +440,7 @@ RegisterHook("/Script/Engine.GameMode:ProcessServerTravel", function(context, ur
 end)
 
 -- Post-travel: verify player count settled.
-RegisterHook("/Script/Engine.GameMode:PostSeamlessTravel", function(context)
+SafeHook("/Script/Engine.GameMode:PostSeamlessTravel", function(context)
     ExecuteInGameThread(function()
         -- Give respawn a moment to complete
         local count = GetPlayerCount()
@@ -453,7 +462,7 @@ end)
 -- SECTION 9 — SESSION CREATION HOOK (Step 4 trigger)
 -- ============================================================
 
-RegisterHook("/Script/Engine.GameMode:InitGame", function(context, mapName, options, errorMessage)
+SafeHook("/Script/Engine.GameMode:InitGame", function(context, mapName, options, errorMessage)
     local map = "unknown"
     pcall(function() map = tostring(mapName:get()) end)
     Log("INFO", "SESSION", string.format("InitGame — Map=%s", map))
@@ -464,7 +473,7 @@ RegisterHook("/Script/Engine.GameMode:InitGame", function(context, mapName, opti
 end)
 
 -- Also hook BeginPlay on GameMode as a fallback for listen-server start.
-RegisterHook("/Script/Engine.GameModeBase:ReceiveBeginPlay", function(context)
+SafeHook("/Script/Engine.GameModeBase:ReceiveBeginPlay", function(context)
     ExecuteInGameThread(function()
         if not replicationApplied then
             ApplyReplicationTweaks()
@@ -557,17 +566,7 @@ local function PatchWidgetTexts()
     end
 end
 
--- Retry text patch on each Tick of the main widget until it lands.
--- We use a counter to avoid infinite spinning.
-local textPatchTickCount = 0
-local TEXT_PATCH_MAX_TICKS = 600  -- 10 seconds at 60 fps
-
-RegisterHook("/Script/UMG.UserWidget:Construct", function(context)
-    if not CFG.TextPatch.EnableTextPatch or textPatched then return end
-    ExecuteInGameThread(function()
-        PatchWidgetTexts()
-    end)
-end)
+-- UserWidget:Construct hook is registered in Section 12 (combined with startup poll).
 
 
 -- ============================================================
@@ -679,4 +678,30 @@ end)
 Log("INFO", "INIT", string.format(
     "16pMod_Fixes hooks registered. Commands: %s  %s",
     CFG.StressTest.DiagCommand, CFG.StressTest.ResetCommand))
-Log("INFO", "INIT", "Waiting for game session to begin…")
+
+-- Apply immediately at load time (handles case where game session already exists
+-- when the script loads, or game hooks didn't fire due to custom GameMode class).
+ExecuteInGameThread(function()
+    if IsHost() then
+        ApplyReplicationTweaks()
+        AuditSaveGameFlags()
+        Log("INFO", "INIT", "Startup: applied replication tweaks and SaveGame audit on load")
+    else
+        Log("INFO", "INIT", "Startup: not host at load time — will retry on widget events")
+    end
+end)
+
+-- Also retry on UserWidget:Construct in case the session starts after script load.
+SafeHook("/Script/UMG.UserWidget:Construct", function(context)
+    ExecuteInGameThread(function()
+        if not replicationApplied or not saveGameAudited then
+            if IsHost() then
+                if not replicationApplied then ApplyReplicationTweaks() end
+                if not saveGameAudited then AuditSaveGameFlags() end
+            end
+        end
+        if CFG.TextPatch.EnableTextPatch and not textPatched then
+            PatchWidgetTexts()
+        end
+    end)
+end)
